@@ -53,17 +53,36 @@
     route();
   };
 
-  async function init() {
-    try { await Fin.DB.open(); await seed(); } catch (e) {
-      $('#view').innerHTML = '<div class="card empty">Não foi possível abrir o banco de dados local. Verifique se o navegador permite armazenamento (evite o modo anônimo).</div>'; return;
-    }
+  let bound = false;
+  function bind() {
+    if (bound) return; bound = true;
     $('#prevM').onclick = () => { Fin.state.month = U.shiftMonth(Fin.state.month, -1); route(); };
     $('#nextM').onclick = () => { Fin.state.month = U.shiftMonth(Fin.state.month, 1); route(); };
     $('#menuBtn').onclick = () => $('#sidebar').classList.toggle('open');
     $('#quickAdd').onclick = () => Fin.views.transactions.form();
     $('#modal').onclick = e => { if (e.target.id === 'modal') Fin.close(); };
+    $('#logout').onclick = () => Fin.Auth.signOut();
     window.addEventListener('hashchange', route);
-    await Fin.reload();
   }
-  init();
+
+  async function enter(user) {
+    $('#userEmail').textContent = user.email || '';
+    try {
+      Fin.DB.open(user);
+      await seed();
+      bind();
+      await Fin.reload();
+    } catch (e) {
+      console.error(e);
+      $('#view').innerHTML = '<div class="card empty">Não foi possível acessar seus dados. Verifique a conexão e as regras do Firestore.</div>';
+      return;
+    }
+    // Conta nova e vazia + dados da versão antiga neste navegador: oferece copiar.
+    if (!Fin.state.accounts.length && !Fin.state.txs.length) {
+      const old = await Fin.legacy.read();
+      if (old) Fin.confirm('Encontramos dados salvos neste navegador (versão anterior do app). Copiar para a sua conta?', () => Fin.legacy.run(old));
+    }
+  }
+
+  Fin.Auth.onChange(user => { if (user) enter(user); else Fin.DB.close(); });
 })();

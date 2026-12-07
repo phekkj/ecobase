@@ -56,3 +56,11 @@ td.num,th.num{text-align:right;font-variant-numeric:tabular-nums;white-space:now
  header,main{padding:14px}
  .two{grid-template-columns:1fr}
 }
+
+/* Login e usuário (Firebase Auth) */
+#sidebar{display:flex;flex-direction:column}
+.user{margin-top:auto;padding:12px 8px 0;border-top:1px solid var(--line);display:grid;gap:8px}
+.user small{color:var(--mut);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#auth{position:fixed;inset:0;background:var(--bg);display:grid;place-items:center;z-index:40;padding:16px}
+#auth[hidden]{display:none}
+.stack{display:grid;gap:8px;margin-top:16px}

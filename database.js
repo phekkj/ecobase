@@ -1,41 +1,37 @@
-// Camada de persistência (IndexedDB). Cada operação roda em uma transação própria.
+// Camada de persistência (Cloud Firestore). Mesma API da versão IndexedDB.
+// Estrutura: users/{uid}/{store}/{id}  — cada usuário só enxerga os próprios dados (ver regras do Firestore).
 Fin.DB = (() => {
-  const NAME = 'cofre-financas', VERSION = 2;
-  const STORES = ['accounts', 'categories', 'transactions', 'settings', 'cards'];
-  let db;
+  let db, uid = null;
 
-  function open() {
-    return new Promise((res, rej) => {
-      const r = indexedDB.open(NAME, VERSION);
-      r.onupgradeneeded = () => {
-        const d = r.result;
-        STORES.forEach(s => {
-          if (d.objectStoreNames.contains(s)) return;
-          const st = d.createObjectStore(s, { keyPath: 'id' });
-          if (s === 'transactions') st.createIndex('date', 'date');
-        });
-      };
-      r.onsuccess = () => { db = r.result; res(); };
-      r.onerror = () => rej(r.error);
-    });
-  }
-
-  function run(stores, mode, fn) {
-    return new Promise((res, rej) => {
-      const t = db.transaction(stores, mode);
-      const out = fn(t);
-      t.oncomplete = () => res(out && out.result);
-      t.onerror = t.onabort = () => rej(t.error);
-    });
-  }
+  const col = s => {
+    if (!uid) throw new Error('Usuário não autenticado.');
+    return db.collection('users').doc(uid).collection(s);
+  };
 
   return {
-    open,
-    getAll: s => run(s, 'readonly', t => t.objectStore(s).getAll()),
-    put: (s, o) => run(s, 'readwrite', t => t.objectStore(s).put(o)),
-    del: (s, id) => run(s, 'readwrite', t => t.objectStore(s).delete(id)),
-    // Várias gravações atômicas (tudo ou nada), base para parcelas, backup etc.
-    batch: (s, items) => run(s, 'readwrite', t => { items.forEach(o => t.objectStore(s).put(o)); }),
-    get: (s, id) => run(s, 'readonly', t => t.objectStore(s).get(id))
+    // Chamado após o login.
+    open(user) {
+      if (!db) {
+        db = firebase.firestore();
+        db.settings({ ignoreUndefinedProperties: true });
+      }
+      uid = user.uid;
+    },
+    close() { uid = null; },
+
+    getAll: async s => (await col(s).get()).docs.map(d => d.data()),
+    get: async (s, id) => { const d = await col(s).doc(id).get(); return d.exists ? d.data() : undefined; },
+    put: (s, o) => col(s).doc(o.id).set(o),
+    del: (s, id) => col(s).doc(id).delete(),
+
+    // Gravação em lote. Cada lote do Firestore é atômico e aceita até 500 operações;
+    // acima disso (ex.: importação grande) é dividido em vários lotes.
+    batch: async (s, items) => {
+      for (let i = 0; i < items.length; i += 400) {
+        const b = db.batch();
+        items.slice(i, i + 400).forEach(o => b.set(col(s).doc(o.id), o));
+        await b.commit();
+      }
+    }
   };
 })();

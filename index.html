@@ -16,6 +16,10 @@
     <a href="#cards">Cartões</a>
     <a href="#import">Importar CSV</a>
   </nav>
+  <div class="user">
+    <small id="userEmail"></small>
+    <button class="btn ghost sm" id="logout">Sair</button>
+  </div>
 </aside>
 <div id="main">
   <header>
@@ -29,10 +33,18 @@
   </header>
   <main id="view"></main>
 </div>
+<div id="auth"><div class="box empty">Carregando…</div></div>
 <div id="modal" hidden></div>
 <div id="toasts"></div>
+
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+<script src="firebase-config.js"></script>
 <script src="utils.js"></script>
+<script src="auth.js"></script>
 <script src="database.js"></script>
+<script src="migrate.js"></script>
 <script src="calc.js"></script>
 <script src="accounts.js"></script>
 <script src="cards.js"></script>
