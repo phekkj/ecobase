@@ -1,6 +1,6 @@
 Fin.views['import'] = (() => {
   const U = Fin.U;
-  const fresh = () => ({ step: 'pick', rows: [], hasHeader: true, map: { d: 0, s: 1, a: 2 }, accountId: '', invert: false, items: [], skipped: 0, last: (S && S.last) || '' });
+  const fresh = () => ({ step: 'pick', rows: [], hasHeader: true, map: { d: 0, s: 1, h: -1, a: 2 }, accountId: '', invert: false, items: [], skipped: 0, last: (S && S.last) || '' });
   let S;
   S = fresh();
 
@@ -39,18 +39,31 @@ Fin.views['import'] = (() => {
     return neg ? -Math.abs(c) : c;
   }
 
+  // Testa cada separador; vence o que dá linhas mais consistentes com 3+ colunas. Ignora o texto antes do cabeçalho.
+  function detect(text) {
+    let best = null;
+    for (const d of [';', '\t', ',']) {
+      const rows = parseCSV(text, d), cnt = {};
+      rows.forEach(r => cnt[r.length] = (cnt[r.length] || 0) + 1);
+      const top = Object.entries(cnt).sort((x, y) => y[1] - x[1])[0];
+      if (!top) continue;
+      const n = +top[0], score = (n >= 3 ? n : 0) * top[1] / rows.length;
+      if (!best || score > best.score) best = { rows, n, score };
+    }
+    if (!best || best.n < 3) return null;
+    const i = best.rows.findIndex(r => r.length === best.n);
+    return best.rows.slice(i).filter(r => r.length === best.n);
+  }
+
   async function readFile(file) {
     let text = await file.text();
     if (text.includes('\uFFFD')) text = new TextDecoder('windows-1252').decode(await file.arrayBuffer());
-    text = text.replace(/^\uFEFF/, '');
-    const first = text.split(/\r?\n/)[0] || '';
-    const delim = [';', '\t', ','].map(d => [d, first.split(d).length]).sort((a, b) => b[1] - a[1])[0][0];
-    const rows = parseCSV(text, delim);
-    if (rows.length < 1 || rows[0].length < 3) return Fin.toast('Não foi possível identificar ao menos 3 colunas (data, descrição e valor).', 'err');
+    const rows = detect(text.replace(/^\uFEFF/, ''));
+    if (!rows || rows.length < 2) return Fin.toast('Não foi possível identificar as colunas (data, descrição e valor) neste arquivo.', 'err');
     S.rows = rows; S.step = 'map'; S.accountId = Fin.state.accounts[0].id;
     const h = rows[0].map(x => x.toLowerCase());
     const find = (re, fb) => { const i = h.findIndex(x => re.test(x)); return i >= 0 ? i : fb; };
-    S.map = { d: find(/data|date/, 0), s: find(/descri|hist|lan[cç]|memo|estab|title/, 1), a: find(/valor|amount|quant/, 2) };
+    S.map = { d: find(/data|date/, 0), s: find(/descri|estab|memo|title|lan[cç]amento$/, 1), h: find(/hist/, -1), a: find(/valor|amount|quant/, 2) };
     S.hasHeader = isNaN(parseAmount(rows[0][S.map.a])) && !parseDate(rows[0][S.map.d]);
     draw();
   }
@@ -61,7 +74,7 @@ Fin.views['import'] = (() => {
     const outros = (Fin.state.categories.find(c => c.name === 'Outros') || {}).id || '';
     S.items = []; S.skipped = 0;
     for (const r of body) {
-      const date = parseDate(r[S.map.d] || ''), desc = (r[S.map.s] || '').trim();
+      const date = parseDate(r[S.map.d] || ''), desc = [S.map.h >= 0 ? r[S.map.h] : '', r[S.map.s]].map(x => (x || '').trim()).filter(Boolean).join(' — ');
       let v = parseAmount(r[S.map.a] || '');
       if (!date || !desc || isNaN(v)) { S.skipped++; continue; }
       if (S.invert) v = -v;
@@ -84,7 +97,7 @@ Fin.views['import'] = (() => {
     });
   }
 
-  const colSel = (k, label) => `<div><label>${label}</label><select data-m="${k}">${S.rows[0].map((h, i) => `<option value="${i}" ${S.map[k] === i ? 'selected' : ''}>${i + 1} — ${U.esc(String(h).slice(0, 24))}</option>`).join('')}</select></div>`;
+  const colSel = (k, label, opt) => `<div><label>${label}</label><select data-m="${k}">${opt ? `<option value="-1" ${S.map[k] === -1 ? 'selected' : ''}>— nenhuma —</option>` : ''}${S.rows[0].map((h, i) => `<option value="${i}" ${S.map[k] === i ? 'selected' : ''}>${i + 1} — ${U.esc(String(h).slice(0, 24))}</option>`).join('')}</select></div>`;
 
   function draw() {
     const el = Fin.$('#view');
@@ -96,7 +109,7 @@ Fin.views['import'] = (() => {
       const body = S.rows.slice(S.hasHeader ? 1 : 0, (S.hasHeader ? 1 : 0) + 5);
       el.innerHTML = `<h2>Mapear colunas</h2><div class="card">
         <label><input type="checkbox" id="hh" ${S.hasHeader ? 'checked' : ''} style="width:auto"> A primeira linha é cabeçalho</label>
-        <div class="two" style="grid-template-columns:repeat(3,1fr)">${colSel('d', 'Data')}${colSel('s', 'Descrição')}${colSel('a', 'Valor')}</div>
+        <div class="two" style="grid-template-columns:repeat(auto-fit,minmax(130px,1fr))">${colSel('d', 'Data')}${colSel('h', 'Histórico (opcional)', true)}${colSel('s', 'Descrição')}${colSel('a', 'Valor')}</div>
         <label>Conta de destino</label><select id="acc">${Fin.state.accounts.map(a => `<option value="${a.id}" ${a.id === S.accountId ? 'selected' : ''}>${U.esc(a.name)}</option>`).join('')}</select>
         <label><input type="checkbox" id="inv" ${S.invert ? 'checked' : ''} style="width:auto"> Inverter sinais (use se as despesas vierem positivas)</label>
         <p style="margin:14px 0 6px;color:var(--mut)">Prévia</p><div class="tbl"><table>${body.map(r => `<tr>${r.slice(0, 6).map(c => `<td>${U.esc(c)}</td>`).join('')}</tr>`).join('')}</table></div>
@@ -107,7 +120,8 @@ Fin.views['import'] = (() => {
       el.querySelector('#inv').onchange = e => { S.invert = e.target.checked; };
       el.querySelector('#cancel').onclick = () => { S = fresh(); draw(); };
       el.querySelector('#next').onclick = () => {
-        if (new Set([S.map.d, S.map.s, S.map.a]).size < 3) return Fin.toast('Escolha colunas diferentes para data, descrição e valor.', 'err');
+        const used = [S.map.d, S.map.s, S.map.a].concat(S.map.h >= 0 ? [S.map.h] : []);
+        if (new Set(used).size < used.length) return Fin.toast('Escolha colunas diferentes para cada campo.', 'err');
         buildItems(); if (!S.items.length) { Fin.toast('Nenhuma linha válida encontrada. Confira o mapeamento.', 'err'); S.step = 'map'; draw(); }
       };
     } else {
@@ -125,5 +139,5 @@ Fin.views['import'] = (() => {
       el.querySelector('#go').onclick = confirmImport;
     }
   }
-  return { render: () => { if (S.step !== 'pick' && !Fin.state.accounts.length) S = fresh(); draw(); } };
+  return { _t: { detect, parseDate, parseAmount }, render: () => { if (S.step !== 'pick' && !Fin.state.accounts.length) S = fresh(); draw(); } };
 })();
