@@ -22,6 +22,10 @@ Fin.U = {
     return Fin.U.iso(new Date(y, m - 1 + n, 1)).slice(0, 7);
   },
   esc(s) { return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])); },
+  addMonths(s, n) {
+    const [y, m, d] = s.split('-').map(Number), last = new Date(y, m - 1 + n + 1, 0).getDate();
+    return Fin.U.iso(new Date(y, m - 1 + n, Math.min(d, last)));
+  },
   uid() { return (crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(16).slice(2)); },
   money(c) { return `<span class="${c < 0 ? 'neg' : 'pos'}">${Fin.U.fmt(c)}</span>`; }
 };

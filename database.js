@@ -1,7 +1,7 @@
 // Camada de persistência (IndexedDB). Cada operação roda em uma transação própria.
 Fin.DB = (() => {
-  const NAME = 'cofre-financas', VERSION = 1;
-  const STORES = ['accounts', 'categories', 'transactions', 'settings'];
+  const NAME = 'cofre-financas', VERSION = 2;
+  const STORES = ['accounts', 'categories', 'transactions', 'settings', 'cards'];
   let db;
 
   function open() {

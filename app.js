@@ -3,7 +3,7 @@
   const $ = (s, r = document) => r.querySelector(s);
   Fin.$ = $;
   Fin.views = Fin.views || {};
-  Fin.state = Fin.state || { month: U.today().slice(0, 7), accounts: [], categories: [], txs: [] };
+  Fin.state = Fin.state || { month: U.today().slice(0, 7), accounts: [], categories: [], txs: [], cards: [] };
 
   Fin.toast = (msg, type = 'ok') => {
     const t = document.createElement('div');
@@ -48,8 +48,8 @@
   }
 
   Fin.reload = async () => {
-    const [accounts, categories, txs] = await Promise.all(['accounts', 'categories', 'transactions'].map(s => Fin.DB.getAll(s)));
-    Object.assign(Fin.state, { accounts: accounts.sort((a, b) => a.name.localeCompare(b.name)), categories: categories.sort((a, b) => a.name.localeCompare(b.name)), txs });
+    const [accounts, categories, txs, cards] = await Promise.all(['accounts', 'categories', 'transactions', 'cards'].map(s => Fin.DB.getAll(s)));
+    Object.assign(Fin.state, { cards, accounts: accounts.sort((a, b) => a.name.localeCompare(b.name)), categories: categories.sort((a, b) => a.name.localeCompare(b.name)), txs });
     route();
   };
 

@@ -3,6 +3,7 @@ Fin.views.transactions = (() => {
   const TYPES = { expense: 'Despesa', income: 'Receita', transfer: 'Transferência' };
   const filt = { q: '', type: '', account: '' };
   const catName = id => (Fin.state.categories.find(c => c.id === id) || {}).name || '—';
+  const cardName = id => (Fin.state.cards.find(c => c.id === id) || {}).name || '—';
   const accName = id => (Fin.state.accounts.find(a => a.id === id) || {}).name || '—';
 
   function form(tx) {
@@ -55,7 +56,11 @@ Fin.views.transactions = (() => {
   }
 
   function remove(id) {
-    Fin.confirm('Excluir esta movimentação?', async () => { await Fin.DB.del('transactions', id); await Fin.reload(); Fin.toast('Movimentação excluída.'); });
+    const tx = Fin.state.txs.find(t => t.id === id);
+    const ids = tx && tx.groupId ? Fin.state.txs.filter(t => t.groupId === tx.groupId).map(t => t.id) : [id];
+    const paid = tx && tx.cardId && tx.type === 'expense' && Fin.state.txs.some(p => p.type === 'cardpay' && p.cardId === tx.cardId && ids.some(i => Fin.state.txs.find(x => x.id === i).invoiceKey === p.invoiceKey));
+    if (paid) return Fin.toast('Há pagamento registrado em uma fatura desta compra. Exclua o pagamento antes.', 'err');
+    Fin.confirm(ids.length > 1 ? `Excluir esta compra e suas ${ids.length} parcelas?` : 'Excluir esta movimentação?', async () => { for (const i of ids) await Fin.DB.del('transactions', i); await Fin.reload(); Fin.toast('Movimentação excluída.'); });
   }
 
   function render(el) {
@@ -71,9 +76,9 @@ Fin.views.transactions = (() => {
       ${rows.length ? `<div class="card tbl"><table><tr><th>Data</th><th>Descrição</th><th>Categoria</th><th>Conta</th><th class="num">Valor</th><th></th></tr>${rows.map(t => `
         <tr><td>${U.br(t.date)}</td><td>${U.esc(t.description)}</td>
         <td>${t.type === 'transfer' ? 'Transferência' : U.esc(catName(t.categoryId))}</td>
-        <td>${U.esc(accName(t.accountId))}${t.type === 'transfer' ? ' → ' + U.esc(accName(t.toAccountId)) : ''}</td>
+        <td>${t.cardId && t.type === 'expense' ? '💳 ' + U.esc(cardName(t.cardId)) : U.esc(accName(t.accountId))}${t.type === 'transfer' ? ' → ' + U.esc(accName(t.toAccountId)) : ''}</td>
         <td class="num">${t.type === 'transfer' ? U.fmt(t.amount) : `<span class="${t.type === 'income' ? 'pos' : 'neg'}">${t.type === 'income' ? '+' : '−'} ${U.fmt(t.amount)}</span>`}</td>
-        <td class="num"><button class="btn ghost sm" data-e="${t.id}">Editar</button> <button class="btn danger sm" data-d="${t.id}">Excluir</button></td></tr>`).join('')}</table></div>`
+        <td class="num">${t.cardId ? '' : `<button class="btn ghost sm" data-e="${t.id}">Editar</button> `}<button class="btn danger sm" data-d="${t.id}">Excluir</button></td></tr>`).join('')}</table></div>`
         : `<div class="card empty">Nenhuma movimentação encontrada neste período.</div>`}`;
     el.querySelector('#addTx').onclick = () => form();
     el.querySelector('#fq').oninput = e => { filt.q = e.target.value; render(el); const i = el.querySelector('#fq'); i.focus(); i.setSelectionRange(i.value.length, i.value.length); };
